@@ -19,11 +19,10 @@ void DrawDashboard(Graphics* g, UiFonts* F, int cx, int cy, int cw) {
             (REAL)cx + 52, (REAL)y + 14, (REAL)cw - 220, 28, kText);
 
     const wchar_t* subTxt;
-    if (g_protected && IsProtectionActive() && g_captureActive) subTxt = L"Recording detected - the overlay is shown in screenshots & recordings";
-    else if (g_protected && IsProtectionActive())                subTxt = L"Armed - the overlay appears as soon as a recording is detected";
-    else if (g_protected)                                        subTxt = L"Enabled, but the selected mode does not use protection (see Settings)";
-    else if (g_settings.hotkeyEnabled)                           subTxt = L"Turn on with the switch on the right or with Ctrl + Shift + S";
-    else                                                         subTxt = L"Turn on with the switch on the right";
+    if (g_protected && (g_captureActive || g_screenshotCover)) subTxt = L"Recording detected - the whole screen is covered";
+    else if (g_protected)                                      subTxt = L"Armed - the whole screen turns black during captures";
+    else if (g_settings.hideOnCapture)                         subTxt = L"Cover is off - the app window is still left out of captures";
+    else                                                       subTxt = L"Cover is off and the window is captured normally";
     DrawTxt(g, subTxt, &F->smallF, (REAL)cx + 52, (REAL)y + 42, (REAL)cw - 220, 18, kSub);
 
     int sw = 60, sh = 32;
@@ -45,7 +44,7 @@ void DrawDashboard(Graphics* g, UiFonts* F, int cx, int cy, int cw) {
                 StringAlignmentNear, StringAlignmentNear, true);
     };
     tile(0, L"MODE", g_settings.hideOnCapture ? L"Hide in capture" : L"Show in capture", kText,
-         MethodName(g_settings.method));
+         g_settings.hideOnCapture ? L"Window is left out of captures" : L"Window shows in captures");
 
     tile(1, L"CURSOR", g_cursorHidden ? L"Hidden in capture" : L"Normal", kText,
          g_overlayWnd ? L"Overlay: active" : (g_protected ? L"Overlay: armed" : L"Overlay: inactive"));
@@ -300,12 +299,16 @@ void DrawLogTab(Graphics* g, UiFonts* F, int cx, int cy, int cw) {
 int DrawSectionHead(Graphics* g, UiFonts* F, int x, int y, int w, const wchar_t* title);
 
 void DrawOverlayTab(Graphics* g, UiFonts* F, int cx, int cy, int cw) {
+    if (g_overlayLocked) g_suppressHits = true;   // locked: greyed out and read-only, the feature stays wired.
+
     DrawHeader(g, F, cx, cy, L"Overlay", L"cover shown in screenshots and recordings");
-    const wchar_t* pillText = L"APPLIED – shown in screenshots & recordings";
+    const wchar_t* pillText = g_overlayLocked ? L"LOCKED – settings disabled"
+                                              : L"APPLIED – shown in screenshots & recordings";
     int pillW = (int)(MeasureTextW(g, pillText, &F->pill) + 24 + 0.5);   // 12 px padding each side.
-    FillRound(g, (REAL)(cx + cw - pillW), (REAL)cy + 6, (REAL)pillW, 26, 13.0f, Color(40, 76, 175, 80));
+    FillRound(g, (REAL)(cx + cw - pillW), (REAL)cy + 6, (REAL)pillW, 26, 13.0f,
+              g_overlayLocked ? Color(40, 140, 140, 155) : Color(40, 76, 175, 80));
     DrawTxt(g, pillText, &F->pill, (REAL)(cx + cw - pillW), (REAL)cy + 6,
-            (REAL)pillW, 26, kGreen, StringAlignmentCenter, StringAlignmentCenter);
+            (REAL)pillW, 26, g_overlayLocked ? kSub : kGreen, StringAlignmentCenter, StringAlignmentCenter);
 
     OverlayCfg& o = g_ov;
     const Swatch& cs = kSwatches[o.swatch];
@@ -482,6 +485,14 @@ void DrawOverlayTab(Graphics* g, UiFonts* F, int cx, int cy, int cw) {
             StringAlignmentNear, StringAlignmentNear, true);
     DrawTxt(g, L"Changes apply immediately.", &F->tiny,
             (REAL)px + 18, (REAL)iy + 104, (REAL)pw - 36, 18, kSub);
+
+    if (g_overlayLocked) {
+        // dim the whole control area so it reads as disabled, then unlock the hits for the rest of the frame.
+        SolidBrush scrim(Color(150, 30, 30, 46));
+        g->FillRectangle(&scrim, (REAL)cx, (REAL)(cy + 46), (REAL)cw,
+                         (REAL)(52 + panelH + 8 - 46));
+        g_suppressHits = false;
+    }
 }
 
 // section title inside a shared panel.
@@ -506,7 +517,6 @@ void GetDiagnostics(std::vector<std::pair<std::wstring, std::wstring>>& out) {
     out.push_back({ L"Full-screen overlay", g_overlayWnd ? L"Active" : (g_protected ? L"Armed" : L"Inactive") });
     out.push_back({ L"Mouse cursor", g_cursorHidden ? L"Hidden in capture" : L"Visible" });
     out.push_back({ L"Mode", g_settings.hideOnCapture ? L"Hide in capture" : L"Show in capture" });
-    out.push_back({ L"Method", MethodName(g_settings.method) });
     out.push_back({ L"Detection interval", std::to_wstring(g_settings.detectIntervalMs) + L" ms" });
     out.push_back({ L"Hotkey", g_settings.hotkeyEnabled ? L"Ctrl+Shift+S" : L"Disabled" });
     out.push_back({ L"Last API error", errBuf });
@@ -521,7 +531,7 @@ void DrawSettings(Graphics* g, UiFonts* F, int cx, int cy, int cw) {
     const int gh = 40 + 4 * 38 + 12;              // general
     const int sh = 40 + 32 + 10 + 18 + 12;        // detection speed
     const int ph = 40 + 2 * 38 + 12;              // protection
-    const int mh = 40 + 3 * 42;                   // protection method
+    const int mh = 40 + 3 * 42;                   // how it works
     const int panelH = (std::max)(gh + gap + sh, ph + gap + mh) + 12;
 
     FillRound(g, (REAL)cx, (REAL)top, (REAL)cw, (REAL)panelH, 12.0f, kPanel);
@@ -533,7 +543,7 @@ void DrawSettings(Graphics* g, UiFonts* F, int cx, int cy, int cw) {
         DrawCheckRow(g, F, ix, yy, iw, 38, g_settings.autoStart, L"Start protection on launch", L"Enable protection when the app starts", H_SET_AUTO); yy += 38;
         DrawCheckRow(g, F, ix, yy, iw, 38, g_settings.hotkeyEnabled, L"Global hotkey (Ctrl+Shift+S)", L"Toggle protection from any app", H_SET_HOTKEY); yy += 38;
         DrawCheckRow(g, F, ix, yy, iw, 38, g_settings.alwaysOnTop, L"Always on top", L"Keep the window above others", H_SET_TOP); yy += 38;
-        DrawCheckRow(g, F, ix, yy, iw, 38, g_settings.detectionEnabled, L"Automatic detection", L"Scan for running capture apps", H_SET_DETECT); yy += 38;
+        DrawCheckRow(g, F, ix, yy, iw, 38, g_settings.detectionEnabled, L"Automatic detection", L"Linked with the protection switch", H_SET_DETECT); yy += 38;
         y += gh + gap;
     }
     {
@@ -553,25 +563,21 @@ void DrawSettings(Graphics* g, UiFonts* F, int cx, int cy, int cw) {
         y += ph + gap;
     }
     {
-        int yy = DrawSectionHead(g, F, rx, y, colW, L"PROTECTION METHOD");
+        int yy = DrawSectionHead(g, F, rx, y, colW, L"HOW IT WORKS");
+        const wchar_t* titles[3] = { L"Switches off", L"Switches on", L"Hide app window" };
         const wchar_t* descs[3] = {
-            OsSupportsExcludeFromCapture() ? L"Invisible in capture – recommended"
-                                           : L"Not on this build – black box is used",
-            L"Black box in capture",
-            L"No protection"
+            L"No cover; only the window hiding applies.",
+            L"Whole screen turns black during captures.",
+            L"Leaves the window out of every capture."
         };
         for (int i = 0; i < 3; i++) {
-            bool sel = g_settings.method == i, hov = g_hoverId == H_METHOD0 + i;
             int bx = rx + 16, bw = colW - 32;
-            FillRound(g, (REAL)bx, (REAL)yy, (REAL)bw, 38.0f, 8.0f,
-                      sel ? Color(255, 44, 44, 62) : (hov ? Color(255, 37, 37, 53) : Color(255, 32, 32, 46)));
-            if (sel) { SolidBrush acc(kGreen); g->FillRectangle(&acc, (REAL)bx, (REAL)yy + 6.0f, 3.0f, 26.0f); }
-            Pen rp(sel ? kGreen : Color(255, 90, 90, 105), 2.0f);
-            g->DrawEllipse(&rp, (REAL)bx + 14, (REAL)yy + 11, 16.0f, 16.0f);
-            if (sel) { SolidBrush in(kGreen); g->FillEllipse(&in, (REAL)bx + 18, (REAL)yy + 15, 8.0f, 8.0f); }
-            DrawTxt(g, MethodName(i), &F->bold, (REAL)bx + 40, (REAL)yy + 2, (REAL)bw - 52, 20, kText);
-            DrawTxt(g, descs[i], &F->tiny, (REAL)bx + 40, (REAL)yy + 19, (REAL)bw - 52, 16, kSub);
-            AddHit(bx, yy, bx + bw, yy + 38, H_METHOD0 + i);
+            FillRound(g, (REAL)bx, (REAL)yy, (REAL)bw, 38.0f, 8.0f, Color(255, 32, 32, 46));
+            SolidBrush dot(i == 0 ? Color(255, 130, 130, 145) : kGreen);
+            g->FillEllipse(&dot, (REAL)bx + 14, (REAL)yy + 16, 8.0f, 8.0f);
+            DrawTxt(g, titles[i], &F->bold, (REAL)bx + 34, (REAL)yy + 2, (REAL)bw - 46, 20, kText);
+            DrawTxt(g, descs[i], &F->tiny, (REAL)bx + 34, (REAL)yy + 19, (REAL)bw - 46, 16, kSub,
+                    StringAlignmentNear, StringAlignmentNear, true);
             yy += 42;
         }
     }
@@ -678,7 +684,7 @@ void DrawAbout(Graphics* g, UiFonts* F, int cx, int cy, int cw) {
     swprintf_s(di, L"%d ms", g_settings.detectIntervalMs);
     AboutRow(g, F, cx + padX, ry, colW, L"Version", kAppVersion);                          ry += rowH;
     AboutRow(g, F, cx + padX, ry, colW, L"System", sys.c_str());                          ry += rowH;
-    AboutRow(g, F, cx + padX, ry, colW, L"Method", MethodName(g_settings.method));        ry += rowH;
+    AboutRow(g, F, cx + padX, ry, colW, L"Window", g_settings.hideOnCapture ? L"Left out of captures" : L"Visible in captures"); ry += rowH;
     AboutRow(g, F, cx + padX, ry, colW, L"Affinity", AffinityName(g_lastAppliedAffinity)); ry += rowH;
     AboutRow(g, F, cx + padX, ry, colW, L"Detection", g_settings.detectionEnabled ? di : L"Disabled"); ry += rowH;
     AboutRow(g, F, cx + padX, ry, colW, L"Hotkey", g_settings.hotkeyEnabled ? L"Ctrl+Shift+S" : L"Disabled");

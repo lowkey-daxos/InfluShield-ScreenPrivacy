@@ -48,7 +48,7 @@ using namespace Gdiplus;
 
 constexpr int WIN_W = 1000, WIN_H = 616, TITLEBAR_H = 44, SIDEBAR_W = 220, PAD = 32;
 constexpr double UI_SCALE = 1.08;   // design pixels to window pixels at 96 dpi.
-constexpr UINT HOTKEY_ID = 1, TIMER_DETECT = 2, TIMER_PREVIEW = 3, TIMER_TOPMOST = 4;
+constexpr UINT HOTKEY_ID = 1, TIMER_DETECT = 2, TIMER_PREVIEW = 3, TIMER_TOPMOST = 4, TIMER_SCREENSHOT = 5, TIMER_SHOTEND = 6;
 
 // actual scale, kept small enough to fit the screen.
 extern double g_uiScale;
@@ -66,7 +66,6 @@ struct Settings {
     bool detectionEnabled = true;
     bool hideOnCapture = true;
     bool hideCursor = true;
-    int  method = 0;
     int  detectIntervalMs = 150; // how often we scan for capture apps (ms).
 };
 
@@ -117,7 +116,6 @@ enum : int {
     H_TAB0 = 100,
     H_TOGGLE = 200, H_GOTO_LOG, H_DET_TOGGLE, H_REFRESH, H_DET_SHOWALL, H_LOG_CLEAR, H_LOG_OPEN,
     H_SET_AUTO = 300, H_SET_HOTKEY, H_SET_TOP, H_SET_DETECT, H_SET_HIDEWIN, H_SET_HIDECUR,
-    H_METHOD0 = 320,
     H_DETSPD0 = 330,
     H_TOOL_PREVIEW = 400, H_TOOL_RESET, H_TOOL_FOLDER, H_TOOL_COPYDIAG,
     H_OV_STYLE0 = 500,
@@ -142,6 +140,7 @@ extern bool g_captureActive;
 extern bool g_showAllMonitored;
 extern int  g_detScroll;
 extern bool g_overlayPreview;
+extern bool g_screenshotCover;    // temporary cover raised by a screenshot hotkey.
 
 extern std::wstring g_testResult;
 extern TestState g_testState;
@@ -157,6 +156,8 @@ extern bool g_detectionChanged;
 
 extern std::vector<Hit> g_hits;
 extern int  g_hoverId;
+extern bool g_overlayLocked;    // overlay tab is shown dimmed and read-only.
+extern bool g_suppressHits;     // while set, AddHit ignores widgets (locked tab).
 extern RECT g_closeRect, g_minRect;
 extern bool g_hoverClose, g_hoverMin;
 extern bool g_dragSlider;
@@ -202,11 +203,13 @@ int OvMode();
 void DetectCaptureApps();
 std::wstring JoinDetected(size_t maxShow);
 
-bool IsProtectionActive();
+bool IsCoverArmed();
 void UpdateOverlay();
 void CreateOverlayWindow();
 void DestroyOverlayWindow();
-bool SetCaptureProtection(HWND h, bool protectionEnabled);
+bool SetCaptureProtection(HWND h);
+void ShowScreenshotCover();
+void EndScreenshotCover();
 const wchar_t* AffinityName(DWORD a);
 void ToggleProtection(HWND h, const wchar_t* src = L"");
 void ApplyHotkey();
@@ -236,7 +239,6 @@ void DrawCheckRow(Graphics* g, UiFonts* F, int x, int y, int w, int h, bool chec
                   const wchar_t* title, const wchar_t* desc, int id, bool enabled = true);
 void DrawSegmented(Graphics* g, UiFonts* F, int x, int y, int w, int h,
                    const wchar_t* const* labels, int n, int sel, int idBase, bool enabled = true);
-const wchar_t* MethodName(int m);
 Color LogMsgColor(const LogEntry& e);
 void FormatLogTime(const LogEntry& e, wchar_t t[16]);
 REAL WrappedLogH(Graphics* g, UiFonts* F, const LogEntry& e, REAL maxW);

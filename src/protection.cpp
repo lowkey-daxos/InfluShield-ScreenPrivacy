@@ -5,6 +5,7 @@ struct CursorMapEntry { DWORD id; HCURSOR key; HCURSOR original; };
 std::vector<CursorMapEntry> g_cursorMap;
 HWND   g_cursorWnd   = nullptr;
 HHOOK  g_mouseHook   = nullptr;
+HHOOK  g_shotMouseHook = nullptr;
 HCURSOR g_fakeShape  = nullptr;
 int    g_fakeHotX = 0, g_fakeHotY = 0;
 UINT   g_fakeDpi = 0;                 // dpi the fake cursor was drawn for.
@@ -295,13 +296,17 @@ void DestroyOverlayWindow() {
     ShowSystemCursor();
 }
 
-bool IsProtectionActive() {
-    return g_protected && g_settings.hideOnCapture && g_settings.method != 2;
+// both switches are linked: on = the whole screen is covered during captures.
+bool IsCoverArmed() {
+    return g_protected && g_settings.detectionEnabled;
 }
 
+// Switches off: no cover. The window itself is still left out of captures when
+// "Hide app window in capture" is on. Switches on: a capture tool runs or a
+// screenshot key was pressed -> the whole screen is covered.
 void UpdateOverlay() {
-    bool want = g_overlayPreview ? (g_settings.method != 2)
-                                 : (IsProtectionActive() && g_captureActive);
+    bool want = g_overlayPreview ||
+                (IsCoverArmed() && (g_captureActive || g_screenshotCover));
     if (want) {
         CreateOverlayWindow();
     } else {
@@ -309,9 +314,48 @@ void UpdateOverlay() {
     }
 }
 
-bool SetCaptureProtectionImpl(HWND h, bool protectionEnabled) {
+// a mouse-up means the snipping selection is done (or cancelled): drop the cover shortly after.
+LRESULT CALLBACK ShotMouseProc(int code, WPARAM wp, LPARAM lp) {
+    if (code == HC_ACTION && g_screenshotCover && g_hWnd &&
+        (wp == WM_LBUTTONUP || wp == WM_RBUTTONUP || wp == WM_MBUTTONUP))
+        SetTimer(g_hWnd, TIMER_SHOTEND, 150, nullptr);
+    return CallNextHookEx(nullptr, code, wp, lp);
+}
+
+// called from the keyboard hook, before Windows handles PrintScreen / Win+Shift+S,
+// so the cover is already on screen when the capture happens.
+void ShowScreenshotCover() {
+    if (!g_hWnd || !IsCoverArmed()) return;
+    g_screenshotCover = true;
+    UpdateOverlay();
+    if (!g_overlayWnd) {
+        g_screenshotCover = false;
+        return;
+    }
+    SetTimer(g_hWnd, TIMER_SCREENSHOT, 3000, nullptr);
+    if (!g_shotMouseHook)
+        g_shotMouseHook = SetWindowsHookExW(WH_MOUSE_LL, ShotMouseProc, GetModuleHandleW(nullptr), 0);
+}
+
+// drop the screenshot cover as soon as the screenshot is finished or cancelled.
+void EndScreenshotCover() {
+    if (g_hWnd) {
+        KillTimer(g_hWnd, TIMER_SCREENSHOT);
+        KillTimer(g_hWnd, TIMER_SHOTEND);
+    }
+    if (g_shotMouseHook) {
+        UnhookWindowsHookEx(g_shotMouseHook);
+        g_shotMouseHook = nullptr;
+    }
+    if (!g_screenshotCover) return;
+    g_screenshotCover = false;
+    UpdateOverlay();
+}
+
+bool SetCaptureProtectionImpl(HWND h) {
     if (!h) return false;
 
+    // the window hiding setting alone decides whether the window is captured.
     if (!g_settings.hideOnCapture) {
         BOOL ok = SetWindowDisplayAffinity(h, WDA_NONE);
         if (!ok) g_lastAffinityError = GetLastError();
@@ -319,28 +363,23 @@ bool SetCaptureProtectionImpl(HWND h, bool protectionEnabled) {
         return ok != FALSE;
     }
 
-    DWORD preferred = WDA_EXCLUDEFROMCAPTURE;
-    if (protectionEnabled && g_settings.method == 1) {
-        preferred = WDA_MONITOR;
-    }
-
-    BOOL ok = SetWindowDisplayAffinity(h, preferred);
+    // leave the window out of the capture; whatever is behind it shows instead.
+    BOOL ok = SetWindowDisplayAffinity(h, WDA_EXCLUDEFROMCAPTURE);
     if (ok) {
         g_lastAffinityError = 0;
-        g_lastAppliedAffinity = preferred;
+        g_lastAppliedAffinity = WDA_EXCLUDEFROMCAPTURE;
         return true;
     }
 
     g_lastAffinityError = GetLastError();
 
-    if (preferred == WDA_EXCLUDEFROMCAPTURE) {
-        BOOL ok2 = SetWindowDisplayAffinity(h, WDA_MONITOR);
-        if (ok2) {
-            g_lastAppliedAffinity = WDA_MONITOR;
-            return true;
-        }
-        g_lastAffinityError = GetLastError();
+    // old Windows builds: fall back to covering the window with a black box.
+    BOOL ok2 = SetWindowDisplayAffinity(h, WDA_MONITOR);
+    if (ok2) {
+        g_lastAppliedAffinity = WDA_MONITOR;
+        return true;
     }
+    g_lastAffinityError = GetLastError();
 
     return false;
 }
@@ -349,9 +388,9 @@ const wchar_t* AffinityName(DWORD a) {
     return a == WDA_EXCLUDEFROMCAPTURE ? L"WDA_EXCLUDEFROMCAPTURE" : a == WDA_MONITOR ? L"WDA_MONITOR" : L"WDA_NONE";
 }
 
-bool SetCaptureProtection(HWND h, bool protectionEnabled) {
+bool SetCaptureProtection(HWND h) {
     DWORD before = g_lastAppliedAffinity;
-    bool ok = SetCaptureProtectionImpl(h, protectionEnabled);
+    bool ok = SetCaptureProtectionImpl(h);
     if (!ok) LogF(LogLevel::Error, L"Window affinity: setting failed (error %lu)", g_lastAffinityError);
     else if (g_lastAppliedAffinity != before)
         LogF(LogLevel::Ok, L"Window affinity: %s", AffinityName(g_lastAppliedAffinity));
@@ -359,12 +398,8 @@ bool SetCaptureProtection(HWND h, bool protectionEnabled) {
 }
 
 void ToggleProtection(HWND h, const wchar_t* src) {
-    g_protected = !g_protected;
-    LogF(g_protected ? LogLevel::Ok : LogLevel::Info, L"Protection %s%s%s%s",
-         g_protected ? L"ENABLED" : L"DISABLED", *src ? L" (" : L"", src, *src ? L")" : L"");
-    SetCaptureProtection(h, g_protected);
-    UpdateOverlay();
-    InvalidateRect(h, nullptr, FALSE);
+    (void)src;
+    SetDetection(h, !g_protected);   // the protection and detection switches follow each other
 }
 
 void ApplyHotkey() {

@@ -12,6 +12,8 @@ Tab  g_tab = Tab::Dashboard;
 bool g_protected = false;
 Settings g_settings;
 OverlayCfg g_ov;
+bool g_overlayLocked = true;    // the Overlay tab is locked for now, the feature stays wired.
+bool g_suppressHits = false;
 
 // an attached image always wins over the colour setting.
 int OvMode() { return g_ov.imagePath.empty() ? g_ov.mode : 1; }
@@ -22,6 +24,7 @@ bool g_captureActive = false;
 bool g_showAllMonitored = false;           // show the whole watch list.
 int  g_detScroll = 0;                      // scroll offset of the Detection tab.
 bool g_overlayPreview = false;   // preview the overlay from Tools.
+bool g_screenshotCover = false;  // temporary cover raised by a screenshot hotkey.
 
 std::wstring g_testResult;
 TestState g_testState = TestState::None;
@@ -58,9 +61,8 @@ bool OverlayCovering() {
 }
 
 const wchar_t* NotCoveredReason() {
-    if (g_settings.method == 2)      return L"method disabled";
-    if (!g_settings.hideOnCapture)   return L"show in capture selected";
     if (!g_protected)                return L"protection off";
+    if (!g_settings.detectionEnabled) return L"automatic detection off";
     if (g_detectedApps.empty())      return L"no capture app running";
     return L"overlay failed";
 }
@@ -78,9 +80,17 @@ void LogCaptureEvent(const wchar_t* source, const wchar_t* detail, const std::ws
     g_lastCaptureEventKey = key;
     if (OverlayCovering())
         LogF(LogLevel::Capture, L"%s: %s - covered (overlay applied)", source, detail);
-    else
+    else {
         LogF(LogLevel::Error, L"%s: %s - NOT covered (overlay not applied: %s)",
              source, detail, NotCoveredReason());
+        // the screen cover is off, but the app window itself can still be kept out of the capture.
+        if (g_settings.hideOnCapture) {
+            if (g_lastAppliedAffinity == WDA_EXCLUDEFROMCAPTURE)
+                LogF(LogLevel::Capture, L"%s: app window was NOT captured - the content behind it was captured instead", source);
+            else if (g_lastAppliedAffinity == WDA_MONITOR)
+                LogF(LogLevel::Capture, L"%s: app window was covered by a black box in the capture", source);
+        }
+    }
 }
 
 bool KeyDown(int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; }
@@ -91,11 +101,15 @@ LRESULT CALLBACK LowLevelKeyboardProc(int code, WPARAM wp, LPARAM lp) {
         bool win  = KeyDown(VK_LWIN) || KeyDown(VK_RWIN);
         bool shift = KeyDown(VK_SHIFT);
         if (k->vkCode == VK_SNAPSHOT) {
+            ShowScreenshotCover();   // raise the cover before Windows takes the shot.
             if (win)        LogCaptureEvent(L"Screenshot", L"PrintScreen key with Win", L"printscreen");
             else if (KeyDown(VK_MENU)) LogCaptureEvent(L"Screenshot", L"Alt+PrintScreen (active window)", L"printscreen");
             else            LogCaptureEvent(L"Screenshot", L"PrintScreen key", L"printscreen");
         } else if (k->vkCode == 'S' && win && shift) {
+            ShowScreenshotCover();   // raise the cover before the snipping snapshot is frozen.
             LogCaptureEvent(L"Screenshot", L"Win+Shift+S (screen clipping)", L"winshifts");
+        } else if (k->vkCode == VK_ESCAPE) {
+            EndScreenshotCover();    // cancelled the snipping overlay -> drop the cover now.
         }
     }
     return CallNextHookEx(nullptr, code, wp, lp);
@@ -408,7 +422,6 @@ void LoadSettings() {
     g_settings.detectionEnabled = GetPrivateProfileIntW(L"General", L"DetectionEnabled", 1, ini.c_str()) != 0;
     g_settings.hideOnCapture    = GetPrivateProfileIntW(L"General", L"HideOnCapture", 1, ini.c_str()) != 0;
     g_settings.hideCursor       = GetPrivateProfileIntW(L"General", L"HideCursor", 1, ini.c_str()) != 0;
-    g_settings.method           = GetPrivateProfileIntW(L"General", L"Method", 0, ini.c_str());
     int di = (int)GetPrivateProfileIntW(L"General", L"DetectInterval", 150, ini.c_str());
     // only 150/300/600 are valid; anything else becomes 150.
     if (di != 150 && di != 300 && di != 600) di = 150;
@@ -437,8 +450,6 @@ void SaveSettings() {
     w(L"DetectionEnabled", g_settings.detectionEnabled);
     w(L"HideOnCapture",    g_settings.hideOnCapture);
     w(L"HideCursor",       g_settings.hideCursor);
-    wchar_t b[16]; swprintf_s(b, L"%d", g_settings.method);
-    WritePrivateProfileStringW(L"General", L"Method", b, ini.c_str());
     wchar_t di[16]; swprintf_s(di, L"%d", g_settings.detectIntervalMs);
     WritePrivateProfileStringW(L"General", L"DetectInterval", di, ini.c_str());
 

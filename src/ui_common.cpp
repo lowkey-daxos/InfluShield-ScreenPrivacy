@@ -24,7 +24,10 @@ const Color kAmber(255, 255, 179, 0);
 const Color kPanel(255, 34, 34, 48);
 const Color kPanel2(255, 40, 40, 56);
 
-void AddHit(int l, int t, int r, int b, int id) { g_hits.push_back({ { l, t, r, b }, id }); }
+void AddHit(int l, int t, int r, int b, int id) {
+    if (g_suppressHits) return;   // a locked tab stays non-interactive.
+    g_hits.push_back({ { l, t, r, b }, id });
+}
 
 // client pixels to design coordinates.
 POINT ToLogical(POINT p) {
@@ -166,10 +169,6 @@ void DrawSegmented(Graphics* g, UiFonts* F, int x, int y, int w, int h,
                 StringAlignmentCenter, StringAlignmentCenter);
         if (enabled) AddHit(sx, y, sx + sw, y + h, idBase + i);
     }
-}
-
-const wchar_t* MethodName(int m) {
-    return m == 0 ? L"WDA_EXCLUDEFROMCAPTURE" : m == 1 ? L"WDA_MONITOR" : L"Disabled";
 }
 
 Color LogMsgColor(const LogEntry& e) {

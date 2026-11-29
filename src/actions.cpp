@@ -46,21 +46,26 @@ void LogToggle(const wchar_t* name, bool on) {
     LogF(LogLevel::Info, L"Setting: %s = %s", name, on ? L"on" : L"off");
 }
 
+// The protection and detection switches are linked: both are always on or off together.
 void SetDetection(HWND h, bool on) {
     g_settings.detectionEnabled = on;
+    g_protected = on;
     if (on) {
         SetTimer(h, TIMER_DETECT, g_settings.detectIntervalMs, nullptr);
-        DetectCaptureApps();
+        DetectCaptureApps();            // updates captureActive and the cover
     } else {
         KillTimer(h, TIMER_DETECT);
+        EndScreenshotCover();
         g_detectedApps.clear();
         g_shotApps.clear();
         g_detectionPrimed = false;
         g_captureActive = false;
+        UpdateOverlay();
     }
-    LogToggle(L"Automatic detection", on);
-    UpdateOverlay();
+    SetCaptureProtection(h);            // the window hiding does not depend on the switches
+    LogToggle(L"Protection and detection", on);
     SaveSettings();
+    InvalidateRect(h, nullptr, FALSE);
 }
 
 void UpdateSliderFromX(int px) {
@@ -103,14 +108,13 @@ void CopyDiagnostics(HWND h) {
 
 void ResetSettings(HWND h) {
     g_settings = Settings{};
+    g_protected = true;             // defaults start protection and detection on
     g_ov = OverlayCfg{};
     LoadOverlayImage();
     SaveSettings();
     ApplyHotkey();
     ApplyAlwaysOnTop(h);
-    SetCaptureProtection(h, g_protected);
-    SetDetection(h, g_settings.detectionEnabled);
-    UpdateOverlay();
+    SetDetection(h, true);
     InvalidateRect(h, nullptr, FALSE);
     LogF(LogLevel::Warn, L"Settings reset to defaults");
 }
@@ -118,14 +122,6 @@ void ResetSettings(HWND h) {
 void OnClick(HWND h, int id) {
     if (id >= H_TAB0 && id < H_TAB0 + TAB_COUNT) { g_tab = (Tab)(id - H_TAB0); return; }
 
-    if (id >= H_METHOD0 && id < H_METHOD0 + 3) {
-        g_settings.method = id - H_METHOD0;
-        SaveSettings();
-        LogF(LogLevel::Info, L"Setting: protection method = %s", MethodName(g_settings.method));
-        SetCaptureProtection(h, g_protected);
-        UpdateOverlay();
-        return;
-    }
     if (id >= H_DETSPD0 && id < H_DETSPD0 + 3) {
         int ms = (id == H_DETSPD0) ? 150 : (id == H_DETSPD0 + 1 ? 300 : 600);
         g_settings.detectIntervalMs = ms;
@@ -155,7 +151,7 @@ void OnClick(HWND h, int id) {
     switch (id) {
     case H_TOGGLE:       ToggleProtection(h, L"switch"); break;
     case H_GOTO_LOG:     g_tab = Tab::Log; g_logScroll = 0; break;
-    case H_DET_TOGGLE:   SetDetection(h, !g_settings.detectionEnabled); break;
+    case H_DET_TOGGLE:   SetDetection(h, !g_protected); break;
     case H_REFRESH:      DetectCaptureApps(); UpdateOverlay(); LogF(LogLevel::Info, L"Detection: manual list refresh (%zu found)", g_detectedApps.size()); break;
     case H_DET_SHOWALL:  g_showAllMonitored = !g_showAllMonitored; g_detScroll = 0; break;
     case H_LOG_CLEAR:    g_log.clear(); g_logScroll = 0; ClearLogFile(); LogF(LogLevel::Info, L"Log cleared"); break;
@@ -167,10 +163,10 @@ void OnClick(HWND h, int id) {
                          LogToggle(L"Global hotkey", g_settings.hotkeyEnabled); break;
     case H_SET_TOP:      g_settings.alwaysOnTop = !g_settings.alwaysOnTop; ApplyAlwaysOnTop(h); SaveSettings();
                          LogToggle(L"Always on top", g_settings.alwaysOnTop); break;
-    case H_SET_DETECT:   SetDetection(h, !g_settings.detectionEnabled); break;
+    case H_SET_DETECT:   SetDetection(h, !g_protected); break;
     case H_SET_HIDEWIN:  g_settings.hideOnCapture = !g_settings.hideOnCapture; SaveSettings();
                          LogToggle(L"Hide window in capture", g_settings.hideOnCapture);
-                         SetCaptureProtection(h, g_protected); UpdateOverlay(); break;
+                         SetCaptureProtection(h); break;
     case H_SET_HIDECUR:  g_settings.hideCursor = !g_settings.hideCursor; SaveSettings();
                          LogToggle(L"Hide cursor in capture", g_settings.hideCursor);
                          if (g_overlayWnd) { if (g_settings.hideCursor) HideSystemCursor(); else ShowSystemCursor(); }

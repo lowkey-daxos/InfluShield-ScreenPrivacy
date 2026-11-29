@@ -15,11 +15,12 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         g_closeRect = { WIN_W - btn - 12,      (TITLEBAR_H - btn) / 2,
                         WIN_W - 12,            (TITLEBAR_H + btn) / 2 };
 
-        if (g_settings.autoStart) {
-            g_protected = true;
-            LogF(LogLevel::Info, L"Protection enabled automatically on startup");
-        }
-        SetCaptureProtection(hWnd, g_protected);
+        // the protection and detection switches are linked: autoStart decides both.
+        g_protected = g_settings.autoStart;
+        g_settings.detectionEnabled = g_protected;
+        if (g_protected)
+            LogF(LogLevel::Info, L"Protection and detection enabled automatically on startup");
+        SetCaptureProtection(hWnd);
         ApplyHotkey();
         g_keyHook = SetWindowsHookExW(WH_KEYBOARD_LL, LowLevelKeyboardProc, GetModuleHandleW(nullptr), 0);
         if (!g_keyHook) LogF(LogLevel::Warn, L"Screenshot log: keyboard hook failed (error %lu)", GetLastError());
@@ -29,11 +30,12 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam) {
             LogF(LogLevel::Info, L"Recording detection enabled (interval %d ms)", g_settings.detectIntervalMs);
         }
         UpdateOverlay();
+        AddClipboardFormatListener(hWnd);   // tells us when a screenshot has been copied.
         return 0;
     }
     case WM_SHOWWINDOW:
         if (wParam) {
-            SetCaptureProtection(hWnd, g_protected);
+            SetCaptureProtection(hWnd);
             ApplyAlwaysOnTop(hWnd);
             SetTimer(hWnd, TIMER_TOPMOST, 200, nullptr);   // topmost often gets dropped on the first show.
         }
@@ -111,6 +113,18 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         g_hoverId = H_NONE;
         InvalidateRect(hWnd, nullptr, FALSE);
         return 0;
+    case WM_CLIPBOARDUPDATE:
+        if (g_screenshotCover) {
+            bool hasImage = false;
+            if (OpenClipboard(hWnd)) {
+                hasImage = IsClipboardFormatAvailable(CF_DIB) ||
+                           IsClipboardFormatAvailable(CF_DIBV5) ||
+                           IsClipboardFormatAvailable(CF_BITMAP);
+                CloseClipboard();
+            }
+            if (hasImage) EndScreenshotCover();   // the screenshot is done, drop the cover.
+        }
+        return 0;
     case WM_MOUSEWHEEL:
         if (g_tab == Tab::Log) {
             int d = GET_WHEEL_DELTA_WPARAM(wParam) / WHEEL_DELTA;
@@ -169,6 +183,10 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         } else if (wParam == TIMER_TOPMOST) {
             KillTimer(hWnd, TIMER_TOPMOST);
             ApplyAlwaysOnTop(hWnd);
+        } else if (wParam == TIMER_SCREENSHOT) {
+            EndScreenshotCover();
+        } else if (wParam == TIMER_SHOTEND) {
+            EndScreenshotCover();
         }
         return 0;
     case WM_ERASEBKGND:
@@ -181,6 +199,7 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         return 0;
     }
     case WM_DESTROY:
+        RemoveClipboardFormatListener(hWnd);
         DestroyOverlayWindow();
         KillTimer(hWnd, TIMER_DETECT);
         UnregisterHotKey(hWnd, HOTKEY_ID);

@@ -14,6 +14,8 @@ Screen capture protection for Windows 10/11. (C++17, Win32, GDI+, `WDA_EXCLUDEFR
   RustDesk, Snipping Tool, ShareX, Greenshot, Snagit and more.
 - **Covers the screen while a recorder is up.** Solid colour, gradient or your own
   image, with opacity, fill mode and an optional caption (still a work in progress).
+  Screenshot hotkeys (`PrintScreen`, `Win+Shift+S`) raise the same cover before the
+  capture is taken.
 - **Replaces the cursor.** A copy that capture can't see, so the pointer doesn't
   leak into the recording either.
 - **Global hotkey.** `Ctrl + Shift + S` toggles protection once enabled in Settings.
@@ -73,15 +75,20 @@ exists the button changes to **Open log file**; **Clear log** removes it again.
 Run it and protection starts on by default. The pill next to the app name shows the
 state:
 
-- **not recording** (green) – protection and detection are on, nothing is capturing.
-- **unprotected** (amber) – protection or detection is off, so it can't vouch for you.
-- **recording** (red) – a known capture app is running; the cover is already up if
-  protection is on.
+- **not recording** (green) – the cover is armed and nothing is capturing.
+- **unprotected** (amber) – the cover is off. With "Hide app window in capture" on,
+  the window is still left out of screenshots and recordings.
+- **recording** (red) – a known capture app is running; the whole screen is covered.
+
+The protection switch on the Dashboard and the detection switch on the Detection tab
+are linked: turning one on or off does the same to the other. With both off, only the
+window itself is kept out of captures; with both on, the whole screen turns black
+during a capture.
 
 Tabs: **Dashboard** (status and recent events), **Detection** (running apps and the
 watch list), **Log** (everything with timestamps; create the file on demand),
-**Overlay** (appearance and live preview), **Settings** (toggles, detection speed,
-method), **Tools** (preview, reset, diagnostics, config folder), **About**.
+**Overlay** (appearance and live preview), **Settings** (toggles and detection speed),
+**Tools** (preview, reset, diagnostics, config folder), **About**.
 
 Settings are saved automatically; the log file is only created when you ask for it.
 
@@ -89,10 +96,15 @@ Settings are saved automatically; the log file is only created when you ask for 
 
 `SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE)` tells Windows to leave the
 window out of capture, which covers `PrintWindow`, the Graphics Capture API, Desktop
-Duplication and most capture apps people actually use. A timer scans the process
-list, and when one of the watched executables shows up the app switches to
-*recording* and paints a topmost, click-through, layered window across the virtual
-screen.
+Duplication and most capture apps people actually use. It is applied whenever "Hide app
+window in capture" is on, whatever the switches say: the window is simply missing from
+the capture and whatever is behind it shows through.
+
+A timer scans the process list, and when one of the watched executables shows up the
+app switches to *recording* and paints a topmost, click-through, layered window across
+the virtual screen, so the whole screen turns black in captures. The screenshot
+hotkeys are caught by a low-level keyboard hook and raise the same cover before
+Windows takes the shot.
 
 ## Screenshots
 
@@ -112,9 +124,9 @@ the log file is only created when you click **Create log file**.
 ## Limits
 
 Software can't beat hardware. A capture card, a camera pointed at the monitor or a
-tool with kernel-level access can still see the screen. The overlay only appears
-while a known capture process is running; something that isn't on the list won't
-trigger it.
+tool with kernel-level access can still see the screen. The cover only appears while a
+known capture process is running or a screenshot hotkey is caught; something that
+isn't on the list and doesn't use those keys won't trigger it.
 
 ## License
 
