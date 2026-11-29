@@ -1,0 +1,31 @@
+# Build output
+build/
+out/
+cmake-build-*/
+/InfluShield.exe
+*.obj
+*.o
+*.res
+*.pdb
+*.ilk
+*.exp
+*.lib
+
+# CMake
+CMakeCache.txt
+CMakeFiles/
+CMakeUserPresets.json
+_deps/
+
+# IDE
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+
+# Settings written next to the exe (or in %LOCALAPPDATA%)
+InfluShield.ini
+
+# Log file written only when the user creates it in the Log tab
+InfluShield-log.txt
