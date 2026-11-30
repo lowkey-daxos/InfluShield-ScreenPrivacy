@@ -19,6 +19,10 @@ target_compile_definitions(InfluShield PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_M
 
 if (MSVC)
     target_compile_options(InfluShield PRIVATE /utf-8 /O2 /MT /EHsc)
+    # version info + manifest come from src/InfluShield.rc; no second manifest from the linker
+    target_sources(InfluShield PRIVATE src/InfluShield.rc)
+    target_include_directories(InfluShield PRIVATE ${CMAKE_SOURCE_DIR})
+    target_link_options(InfluShield PRIVATE /MANIFEST:NO)
 else()
     target_compile_options(InfluShield PRIVATE -O2)
     target_link_options(InfluShield PRIVATE -mwindows -municode -static)

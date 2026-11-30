@@ -29,3 +29,7 @@ InfluShield.ini
 
 # Log file written only when the user creates it in the Log tab
 InfluShield-log.txt
+
+# Release archives built by hand or by CI (never commit binaries)
+dist/
+*.zip

@@ -1,0 +1,46 @@
+name: release
+
+# Push a tag like v4.0.0 and this builds InfluShield.exe, packs the zip that
+# belongs with a release (exe + license + notices + checksums) and publishes it.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build
+        shell: cmd
+        run: build.bat
+
+      - name: Assemble release zip
+        shell: pwsh
+        run: |
+          $v = "${{ github.ref_name }}".TrimStart('v')
+          $dir = "dist/InfluShield-$v-win64"
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+
+          Copy-Item InfluShield.exe      "$dir/InfluShield.exe"
+          Copy-Item LICENSE              "$dir/LICENSE.txt"
+          Copy-Item README.md            "$dir/README.md"
+          Copy-Item THIRD_PARTY_NOTICES.txt "$dir/THIRD_PARTY_NOTICES.txt"
+
+          $hash = (Get-FileHash "$dir/InfluShield.exe" -Algorithm SHA256).Hash
+          "$hash  InfluShield.exe" | Set-Content -Encoding ascii "$dir/SHA256SUMS.txt"
+
+          Compress-Archive -Path "$dir/*" -DestinationPath "dist/InfluShield-$v-win64.zip" -Force
+          Get-ChildItem dist
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/InfluShield-*-win64.zip
+          fail_on_unmatched_files: true
+          generate_release_notes: true

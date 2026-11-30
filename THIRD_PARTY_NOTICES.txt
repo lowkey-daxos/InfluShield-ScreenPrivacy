@@ -1,0 +1,28 @@
+InfluShield - third-party notices
+=================================
+
+InfluShield is licensed under the MIT License. The full text, including the
+copyright notice, is in LICENSE (LICENSE.txt in the release zip).
+
+No third-party source code or third-party binaries are bundled with InfluShield.
+
+The program uses components that are part of Microsoft Windows and are not
+redistributed with it:
+
+  - Win32 API (user32.dll, gdi32.dll, shell32.dll, comdlg32.dll)
+  - GDI+ (gdiplus.dll)
+  - Desktop Window Manager API (dwmapi.dll)
+
+These are part of the operating system and are used through their public APIs.
+
+The executable is built with Microsoft Visual C++ and statically links the
+Microsoft C++ runtime, as permitted by the Microsoft Visual Studio license terms.
+
+Fonts are not bundled: the app loads fonts that are already installed in Windows.
+
+Product and company names that appear in the detection watch list (OBS,
+Streamlabs, XSplit, Bandicam, Fraps, Camtasia, Action!, Filmora, TeamViewer,
+AnyDesk, Veyon, RustDesk, Snipping Tool, ShareX, Greenshot, Snagit and others)
+are trademarks or registered trademarks of their respective owners. They are
+used only to identify the applications being detected. InfluShield is not
+affiliated with, endorsed by, or sponsored by any of them.

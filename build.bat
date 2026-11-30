@@ -21,15 +21,22 @@ if exist "%VSWHERE%" (
 )
 
 if defined VSPATH if exist "!VSPATH!\VC\Auxiliary\Build\vcvars64.bat" (
-    echo [1/2] Visual Studio: !VSPATH!
+    echo [1/3] Visual Studio: !VSPATH!
     call "!VSPATH!\VC\Auxiliary\Build\vcvars64.bat" >nul
 
-    echo [2/2] Compiling with cl.exe...
+    echo [2/3] Compiling resources...
+    rc /nologo /fo "build\InfluShield.res" src\InfluShield.rc
+    if errorlevel 1 (
+        echo ERROR: resource compilation failed.
+        exit /b 1
+    )
+
+    echo [3/3] Compiling with cl.exe...
     cl /nologo /utf-8 /std:c++17 /O2 /MT /EHsc /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN ^
         src\*.cpp ^
         /Fe:"%OUT%" ^
         /Fo:"build\\" ^
-        /link /SUBSYSTEM:WINDOWS ^
+        /link /SUBSYSTEM:WINDOWS /MANIFEST:NO "build\InfluShield.res" ^
         user32.lib gdi32.lib gdiplus.lib dwmapi.lib comdlg32.lib shell32.lib
     if errorlevel 1 (
         echo ERROR: compilation failed.
@@ -47,9 +54,18 @@ if %errorlevel% neq 0 (
 
 echo [1/2] Found g++.
 echo [2/2] Compiling...
+
+rem optional version info/manifest, only when windres is available
+set "RES="
+where windres >nul 2>nul
+if not errorlevel 1 (
+    windres -i src\InfluShield.rc -o build\InfluShield.res --include-dir . --input-format=rc --output-format=coff >nul 2>nul
+    if not errorlevel 1 set "RES=build\InfluShield.res"
+)
+
 g++ -std=c++17 -O2 -municode -mwindows ^
     -DUNICODE -D_UNICODE -DWIN32_LEAN_AND_MEAN ^
-    src\*.cpp -o "%OUT%" ^
+    src\*.cpp %RES% -o "%OUT%" ^
     -lgdiplus -ldwmapi -lgdi32 -luser32 -lcomdlg32 -lshell32 ^
     -static-libgcc -static-libstdc++ -static
 if errorlevel 1 (
