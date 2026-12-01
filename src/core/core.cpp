@@ -1,19 +1,12 @@
-#include "app.h"
-
-double g_uiScale = UI_SCALE;
-int    g_winW = (int)(WIN_W * UI_SCALE + 0.5);
-int    g_winH = (int)(WIN_H * UI_SCALE + 0.5);
+#include "core.h"
 
 ULONG_PTR g_gdiplusToken = 0;
 HWND g_hWnd = nullptr;
 HWND g_overlayWnd = nullptr;
 bool g_cursorHidden = false;
-Tab  g_tab = Tab::Dashboard;
 bool g_protected = false;
 Settings g_settings;
 OverlayCfg g_ov;
-bool g_overlayLocked = true;    // the Overlay tab is locked for now, the feature stays wired.
-bool g_suppressHits = false;
 
 // an attached image always wins over the colour setting.
 int OvMode() { return g_ov.imagePath.empty() ? g_ov.mode : 1; }
@@ -21,13 +14,9 @@ int OvMode() { return g_ov.imagePath.empty() ? g_ov.mode : 1; }
 std::vector<DetectedApp> g_detectedApps;   // apps that trigger the overlay.
 std::vector<DetectedApp> g_shotApps;       // screenshot tools, logged only.
 bool g_captureActive = false;
-bool g_showAllMonitored = false;           // show the whole watch list.
-int  g_detScroll = 0;                      // scroll offset of the Detection tab.
 bool g_overlayPreview = false;   // preview the overlay from Tools.
 bool g_screenshotCover = false;  // temporary cover raised by a screenshot hotkey.
-
-std::wstring g_testResult;
-TestState g_testState = TestState::None;
+bool g_overlayForceOpaque = false; // true when WDA_MONITOR is unavailable.
 
 DWORD g_lastAffinityError = 0;
 DWORD g_lastAppliedAffinity = WDA_NONE;
@@ -43,8 +32,7 @@ void LogAdd(LogLevel lv, const std::wstring& msg) {
     AppendLogToFile(e);                                 // does nothing until the log file exists.
     if (g_logScroll > 0) g_logScroll++;                 // keep the scroll position when new lines arrive.
     if (g_log.size() > 1000) g_log.erase(g_log.begin(), g_log.begin() + 100);
-    if (g_hWnd && (g_tab == Tab::Log || g_tab == Tab::Dashboard))
-        InvalidateRect(g_hWnd, nullptr, FALSE);
+    if (g_hWnd) InvalidateRect(g_hWnd, nullptr, FALSE);
 }
 
 void LogF(LogLevel lv, const wchar_t* fmt, ...) {
@@ -124,16 +112,6 @@ void AddRoundedRect(GraphicsPath& p, const RectF& r, REAL rad) {
     p.CloseFigure();
 }
 
-bool IsWindows11() {
-    typedef LONG (WINAPI *PFN)(PRTL_OSVERSIONINFOW);
-    HMODULE h = GetModuleHandleW(L"ntdll.dll");
-    if (!h) return false;
-    auto fn = (PFN)GetProcAddress(h, "RtlGetVersion");
-    if (!fn) return false;
-    RTL_OSVERSIONINFOW vi{ sizeof(vi) };
-    return fn(&vi) == 0 && vi.dwBuildNumber >= 22000;
-}
-
 std::wstring GetWindowsVersion() {
     typedef LONG (WINAPI *PFN)(PRTL_OSVERSIONINFOW);
     HMODULE h = GetModuleHandleW(L"ntdll.dll");
@@ -170,22 +148,6 @@ RECT MonitorWorkArea(HMONITOR mon) {
     if (!SystemParametersInfoW(SPI_GETWORKAREA, 0, &w, 0))
         w = { 0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN) };
     return w;
-}
-
-// 108% at 96 dpi, shrunk if it wouldn't fit the screen.
-void UpdateUiMetrics(UINT dpi, HMONITOR mon) {
-    if (dpi < 72 || dpi > 480) dpi = 96;
-    RECT work = MonitorWorkArea(mon);
-    double s = UI_SCALE * (double)dpi / 96.0;
-    double aw = (double)(work.right - work.left), ah = (double)(work.bottom - work.top);
-    if (aw > 200.0 && ah > 200.0) {
-        s = (std::min)(s, (aw - 24.0) / (double)WIN_W);
-        s = (std::min)(s, (ah - 24.0) / (double)WIN_H);
-    }
-    if (s < 0.5) s = 0.5;
-    g_uiScale = s;
-    g_winW = (int)(WIN_W * s + 0.5);
-    g_winH = (int)(WIN_H * s + 0.5);
 }
 
 UINT DpiOf(HWND h) {
@@ -230,44 +192,6 @@ void EnableDpiAwareness() {
         if (fn((HANDLE)-3)) return;   // per-monitor v1
     }
     SetProcessDPIAware();
-}
-
-// keep the window inside the work area after a display change.
-void ClampToWorkArea(HWND h) {
-    if (IsIconic(h)) return;
-    HMONITOR mon = MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST);
-    RECT work = MonitorWorkArea(mon);
-    RECT r; GetWindowRect(h, &r);
-    int x = r.left, y = r.top;
-    if (x + g_winW > work.right)  x = work.right - g_winW;
-    if (y + g_winH > work.bottom) y = work.bottom - g_winH;
-    if (x < work.left) x = work.left;
-    if (y < work.top)  y = work.top;
-    if (x != r.left || y != r.top)
-        SetWindowPos(h, nullptr, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
-}
-
-void ApplyModernLook(HWND h) {
-    BOOL dark = TRUE;
-    DwmSetWindowAttribute(h, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark, sizeof(dark));
-    if (IsWindows11()) {
-        int c = 2;
-        DwmSetWindowAttribute(h, DWMWA_WINDOW_CORNER_PREFERENCE, &c, sizeof(c));
-    }
-}
-
-// Windows 10 needs a region for rounded corners; Windows 11 does it in DWM.
-void ApplyWindowShape(HWND h) {
-    RECT cr; GetClientRect(h, &cr);
-    if (cr.right <= 0 || cr.bottom <= 0) return;
-    if (IsWindows11()) {
-        SetWindowRgn(h, nullptr, TRUE);   // DWM handles the corners.
-        return;
-    }
-    int r = (int)(8.0 * g_uiScale + 0.5);
-    if (r < 4) r = 4;
-    HRGN rgn = CreateRoundRectRgn(0, 0, cr.right + 1, cr.bottom + 1, r * 2, r * 2);
-    if (rgn) SetWindowRgn(h, rgn, TRUE);
 }
 
 // settings go next to the exe, or to LocalAppData if that folder isn't writable.

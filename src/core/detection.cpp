@@ -1,4 +1,4 @@
-#include "app.h"
+#include "core.h"
 
 // kind: 1 = recording, 2 = screen sharing / remote access, 3 = screenshot.
 const MonitoredApp kMonitoredApps[] = {

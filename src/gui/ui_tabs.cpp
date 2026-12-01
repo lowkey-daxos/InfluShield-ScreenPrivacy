@@ -1,4 +1,4 @@
-#include "app.h"
+#include "ui.h"
 
 void DrawDashboard(Graphics* g, UiFonts* F, int cx, int cy, int cw) {
     DrawHeader(g, F, cx, cy, L"Dashboard", L"Screen capture protection");
@@ -19,8 +19,8 @@ void DrawDashboard(Graphics* g, UiFonts* F, int cx, int cy, int cw) {
             (REAL)cx + 52, (REAL)y + 14, (REAL)cw - 220, 28, kText);
 
     const wchar_t* subTxt;
-    if (g_protected && (g_captureActive || g_screenshotCover)) subTxt = L"Recording detected - the whole screen is covered";
-    else if (g_protected)                                      subTxt = L"Armed - the whole screen turns black during captures";
+    if (g_protected && (g_captureActive || g_screenshotCover)) subTxt = L"Recording detected - the capture is covered with black";
+    else if (g_protected)                                      subTxt = L"Armed - captures turn black, your monitor stays normal";
     else if (g_settings.hideOnCapture)                         subTxt = L"Cover is off - the app window is still left out of captures";
     else                                                       subTxt = L"Cover is off and the window is captured normally";
     DrawTxt(g, subTxt, &F->smallF, (REAL)cx + 52, (REAL)y + 42, (REAL)cw - 220, 18, kSub);
@@ -514,7 +514,8 @@ void GetDiagnostics(std::vector<std::pair<std::wstring, std::wstring>>& out) {
 
     out.push_back({ L"System", GetWindowsVersion() });
     out.push_back({ L"Window affinity", affName });
-    out.push_back({ L"Full-screen overlay", g_overlayWnd ? L"Active" : (g_protected ? L"Armed" : L"Inactive") });
+    out.push_back({ L"Full-screen overlay", g_overlayWnd ? L"Active (black in capture, invisible on screen)"
+                                                        : (g_protected ? L"Armed" : L"Inactive") });
     out.push_back({ L"Mouse cursor", g_cursorHidden ? L"Hidden in capture" : L"Visible" });
     out.push_back({ L"Mode", g_settings.hideOnCapture ? L"Hide in capture" : L"Show in capture" });
     out.push_back({ L"Detection interval", std::to_wstring(g_settings.detectIntervalMs) + L" ms" });
@@ -567,7 +568,7 @@ void DrawSettings(Graphics* g, UiFonts* F, int cx, int cy, int cw) {
         const wchar_t* titles[3] = { L"Switches off", L"Switches on", L"Hide app window" };
         const wchar_t* descs[3] = {
             L"No cover; only the window hiding applies.",
-            L"Whole screen turns black during captures.",
+            L"Captures turn black; your monitor stays normal.",
             L"Leaves the window out of every capture."
         };
         for (int i = 0; i < 3; i++) {

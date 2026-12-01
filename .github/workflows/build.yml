@@ -16,13 +16,24 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Build
+      - name: Build all four executables
         shell: cmd
-        run: build.bat
+        run: build.bat all
 
-      - name: Upload executable
+      - name: Upload static build
         uses: actions/upload-artifact@v4
         with:
-          name: InfluShield
-          path: InfluShield.exe
+          name: InfluShield-static
+          path: |
+            out/static/InfluShield.exe
+            out/static/InfluShield-NoGUI.exe
+          if-no-files-found: error
+
+      - name: Upload dynamic build
+        uses: actions/upload-artifact@v4
+        with:
+          name: InfluShield-dynamic
+          path: |
+            out/dynamic/InfluShield.exe
+            out/dynamic/InfluShield-NoGUI.exe
           if-no-files-found: error

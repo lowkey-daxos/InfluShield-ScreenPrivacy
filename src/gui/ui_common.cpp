@@ -1,4 +1,4 @@
-#include "app.h"
+#include "ui.h"
 
 std::vector<Hit> g_hits;
 int  g_hoverId = 0;
@@ -6,15 +6,17 @@ RECT g_closeRect{}, g_minRect{};
 bool g_hoverClose = false, g_hoverMin = false;
 bool g_dragSlider = false;
 int  g_sliderX = 0, g_sliderW = 1;
-Gdiplus::Image* g_ovImage = nullptr;
 
-const Swatch kSwatches[8] = {
-    { L"Black", 0, 0, 0 },          { L"Dark gray", 30, 30, 46 },
-    { L"Navy", 13, 27, 62 },  { L"Forest green", 11, 61, 46 },
-    { L"Burgundy", 90, 15, 20 },      { L"Purple", 59, 31, 92 },
-    { L"Gray", 128, 128, 128 },     { L"White", 255, 255, 255 },
-};
-const wchar_t* kOvTextPresets[3] = { L"Protected", L"Recording prohibited", L"Private" };
+// GUI-only state that used to sit in core.cpp.
+Tab  g_tab = Tab::Dashboard;
+bool g_overlayLocked = true;    // the Overlay tab is locked for now, the feature stays wired.
+bool g_suppressHits = false;
+bool g_showAllMonitored = false;           // show the whole watch list.
+int  g_detScroll = 0;                      // scroll offset of the Detection tab.
+std::wstring g_testResult;
+TestState g_testState = TestState::None;
+
+// g_ovImage, kSwatches and kOvTextPresets live in core/overlay_style.cpp.
 
 const Color kText(255, 255, 255, 255);
 const Color kSub(255, 140, 140, 155);

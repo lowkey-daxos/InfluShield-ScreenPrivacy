@@ -1,14 +1,7 @@
-#include "app.h"
+#include "ui.h"
 
-void LoadOverlayImage() {
-    delete g_ovImage; g_ovImage = nullptr;
-    if (g_ov.imagePath.empty()) return;
-    g_ovImage = new Gdiplus::Image(g_ov.imagePath.c_str());
-    if (g_ovImage->GetLastStatus() != Ok) {
-        LogF(LogLevel::Warn, L"Overlay: failed to load image: %s", g_ov.imagePath.c_str());
-        delete g_ovImage; g_ovImage = nullptr;
-    }
-}
+// LoadOverlayImage, LogToggle and SetDetection live in core/control.cpp so the
+// no-GUI build can use them without the UI.
 
 void PickOverlayImage(HWND h) {
     wchar_t path[MAX_PATH] = L"";
@@ -40,32 +33,6 @@ void OpenLogFile(HWND h) {
         r = ShellExecuteW(h, L"open", L"notepad.exe", args.c_str(), nullptr, SW_SHOWNORMAL);
     }
     if ((INT_PTR)r <= 32) LogF(LogLevel::Error, L"Failed to open log file (code %lld)", (long long)(INT_PTR)r);
-}
-
-void LogToggle(const wchar_t* name, bool on) {
-    LogF(LogLevel::Info, L"Setting: %s = %s", name, on ? L"on" : L"off");
-}
-
-// The protection and detection switches are linked: both are always on or off together.
-void SetDetection(HWND h, bool on) {
-    g_settings.detectionEnabled = on;
-    g_protected = on;
-    if (on) {
-        SetTimer(h, TIMER_DETECT, g_settings.detectIntervalMs, nullptr);
-        DetectCaptureApps();            // updates captureActive and the cover
-    } else {
-        KillTimer(h, TIMER_DETECT);
-        EndScreenshotCover();
-        g_detectedApps.clear();
-        g_shotApps.clear();
-        g_detectionPrimed = false;
-        g_captureActive = false;
-        UpdateOverlay();
-    }
-    SetCaptureProtection(h);            // the window hiding does not depend on the switches
-    LogToggle(L"Protection and detection", on);
-    SaveSettings();
-    InvalidateRect(h, nullptr, FALSE);
 }
 
 void UpdateSliderFromX(int px) {
@@ -182,4 +149,59 @@ void OnClick(HWND h, int id) {
     case H_OV_TEXTSEL:   g_ov.textPreset = (g_ov.textPreset + 1) % 3; SaveSettings(); RenderOverlay(); break;
     default: break;
     }
+}
+// Samples a copy of the window from the screen: if the window is capture
+// excluded, the sample shows whatever is behind it instead of the sidebar.
+void RunProtectionTest(HWND h) {
+    RECT r; GetWindowRect(h, &r);
+    int w = r.right - r.left, hh = r.bottom - r.top;
+    if (w <= 0 || hh <= 0) { g_testState = TestState::Fail; g_testResult = L"Measurement error."; return; }
+
+    HDC screen = GetDC(nullptr);
+    HDC mem = CreateCompatibleDC(screen);
+    HBITMAP bmp = CreateCompatibleBitmap(screen, w, hh);
+    HGDIOBJ old = SelectObject(mem, bmp);
+    BitBlt(mem, 0, 0, w, hh, screen, r.left, r.top, SRCCOPY);
+
+    const COLORREF expected = RGB(24, 24, 36);
+    int matches = 0, total = 0;
+    // sample the sidebar in design coordinates.
+    int x0 = (int)(30.0  * w  / WIN_W), x1 = (int)(190.0 * w / WIN_W);
+    int y0 = (int)(400.0 * hh / WIN_H), y1 = (int)(490.0 * hh / WIN_H);
+    int step = (std::max)(6, w / 54);
+    for (int yy = y0; yy < (std::min)(y1, hh); yy += step) {
+        for (int xx = x0; xx < (std::min)(x1, w); xx += step) {
+            if (GetPixel(mem, xx, yy) == expected) matches++;
+            total++;
+        }
+    }
+    SelectObject(mem, old);
+    DeleteObject(bmp);
+    DeleteDC(mem);
+    ReleaseDC(nullptr, screen);
+
+    if (total == 0) { g_testState = TestState::Fail; g_testResult = L"Cannot sample pixels."; return; }
+
+    int pct = matches * 100 / total;
+    wchar_t buf[128];
+
+    if (g_settings.hideOnCapture) {
+        if (pct < 30) {
+            g_testState = TestState::Pass;
+            swprintf_s(buf, L"✓ App window is hidden (%d%% pixel match, expected 0%%)", pct);
+        } else {
+            g_testState = TestState::Fail;
+            swprintf_s(buf, L"✗ App window is visible although it should be hidden (%d%% match)", pct);
+        }
+    } else {
+        if (pct > 70) {
+            g_testState = TestState::Pass;
+            swprintf_s(buf, L"✓ App window is visible in the capture (%d%% pixel match)", pct);
+        } else {
+            g_testState = TestState::Fail;
+            swprintf_s(buf, L"✗ App window is not visible although it should be (%d%% match)", pct);
+        }
+    }
+    g_testResult = buf;
+    LogF(g_testState == TestState::Pass ? LogLevel::Ok : LogLevel::Error, L"Protection test: %s", buf);
 }

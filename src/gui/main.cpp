@@ -1,4 +1,4 @@
-#include "app.h"
+#include "ui.h"
 
 LRESULT CALLBACK WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     switch (msg) {
@@ -236,12 +236,17 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int nShow) {
     GdiplusStartupInput gi;
     GdiplusStartup(&g_gdiplusToken, &gi, nullptr);
 
-    WNDCLASSW wc{};
+    WNDCLASSEXW wc{};
+    wc.cbSize        = sizeof(wc);
     wc.lpfnWndProc   = WndProc;
     wc.hInstance     = hInst;
     wc.lpszClassName = L"InfluShieldWnd";
     wc.hCursor       = LoadCursor(nullptr, IDC_ARROW);
-    RegisterClassW(&wc);
+    wc.hIcon         = LoadIconW(hInst, MAKEINTRESOURCEW(1));      // 1 ICON in the .rc
+    wc.hIconSm       = (HICON)LoadImageW(hInst, MAKEINTRESOURCEW(1), IMAGE_ICON,
+                                         GetSystemMetrics(SM_CXSMICON),
+                                         GetSystemMetrics(SM_CYSMICON), 0);
+    RegisterClassExW(&wc);
 
     int startX = 0, startY = 0;
     GetStartupPosition(startX, startY);

@@ -1,8 +1,14 @@
-# Build output
-build/
+# Build output (build.bat and CMake both write here)
 out/
+
+# Release archives built by "build.bat release" or by CI (never commit binaries)
+dist/
+
+# Leftovers from older layouts
+build/
 cmake-build-*/
 /InfluShield.exe
+/InfluShield-NoGUI.exe
 *.obj
 *.o
 *.res
@@ -30,6 +36,4 @@ InfluShield.ini
 # Log file written only when the user creates it in the Log tab
 InfluShield-log.txt
 
-# Release archives built by hand or by CI (never commit binaries)
-dist/
 *.zip

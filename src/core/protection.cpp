@@ -1,4 +1,4 @@
-#include "app.h"
+#include "core.h"
 
 // swap the real cursor for a transparent one, then draw a fake cursor that capture can't see.
 struct CursorMapEntry { DWORD id; HCURSOR key; HCURSOR original; };
@@ -256,10 +256,24 @@ void CreateOverlayWindow() {
     WNDCLASSW owc = {};
     owc.lpfnWndProc = [](HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) -> LRESULT {
         if (msg == WM_NCHITTEST) return HTTRANSPARENT;
+        if (msg == WM_ERASEBKGND) {
+            RECT rc; GetClientRect(hwnd, &rc);
+            FillRect((HDC)wParam, &rc, (HBRUSH)GetStockObject(BLACK_BRUSH));
+            return 1;
+        }
+        if (msg == WM_PAINT) {
+            PAINTSTRUCT ps;
+            HDC dc = BeginPaint(hwnd, &ps);
+            RECT rc; GetClientRect(hwnd, &rc);
+            FillRect(dc, &rc, (HBRUSH)GetStockObject(BLACK_BRUSH));
+            EndPaint(hwnd, &ps);
+            return 0;
+        }
         return DefWindowProcW(hwnd, msg, wParam, lParam);
     };
     owc.hInstance = GetModuleHandleW(nullptr);
     owc.lpszClassName = L"InfluShieldOverlay";
+    owc.hbrBackground = (HBRUSH)GetStockObject(BLACK_BRUSH);
     RegisterClassW(&owc);
 
     int x = GetSystemMetrics(SM_XVIRTUALSCREEN);
@@ -276,10 +290,24 @@ void CreateOverlayWindow() {
 
     if (!g_overlayWnd) LogF(LogLevel::Error, L"Overlay: window creation failed (error %lu)", GetLastError());
     if (g_overlayWnd) {
-        SetWindowDisplayAffinity(g_overlayWnd, WDA_NONE);
-        ShowWindow(g_overlayWnd, SW_SHOWNOACTIVATE);
+        // WDA_MONITOR is the Windows API that blacks a window out in every
+        // capture while still showing its content on the monitor. The cover is
+        // kept almost fully transparent locally, so the user sees the normal
+        // desktop while the recording/screenshot gets a black screen.
+        g_overlayForceOpaque = false;
+        // set the layering before the affinity, the monitor-affinity path
+        // expects a SetLayeredWindowAttributes window (not UpdateLayeredWindow).
+        SetLayeredWindowAttributes(g_overlayWnd, 0, g_overlayPreview ? 255 : 1, LWA_ALPHA);
+        if (!SetWindowDisplayAffinity(g_overlayWnd, WDA_MONITOR)) {
+            g_overlayForceOpaque = true;   // never leave the capture unprotected
+            LogF(LogLevel::Warn, L"Overlay: WDA_MONITOR unavailable (error %lu) - showing the cover on screen",
+                 GetLastError());
+        }
+
         RenderOverlay();
-        LogF(LogLevel::Ok, L"Overlay: custom overlay applied (%dx%d)", w, h);
+        ShowWindow(g_overlayWnd, SW_SHOWNOACTIVATE);
+        InvalidateRect(g_overlayWnd, nullptr, TRUE);
+        LogF(LogLevel::Ok, L"Overlay: capture cover active (%dx%d) - black in captures, invisible on screen", w, h);
 
         if (g_settings.hideCursor) {
             HideSystemCursor();
@@ -293,22 +321,26 @@ void DestroyOverlayWindow() {
         g_overlayWnd = nullptr;
         LogF(LogLevel::Info, L"Overlay: screen overlay removed");
     }
+    g_overlayForceOpaque = false;
     ShowSystemCursor();
 }
 
-// both switches are linked: on = the whole screen is covered during captures.
+// both switches are linked: on = every capture gets a black screen.
 bool IsCoverArmed() {
     return g_protected && g_settings.detectionEnabled;
 }
 
 // Switches off: no cover. The window itself is still left out of captures when
 // "Hide app window in capture" is on. Switches on: a capture tool runs or a
-// screenshot key was pressed -> the whole screen is covered.
+// screenshot key was pressed -> the capture (not the monitor) turns black.
 void UpdateOverlay() {
     bool want = g_overlayPreview ||
                 (IsCoverArmed() && (g_captureActive || g_screenshotCover));
     if (want) {
         CreateOverlayWindow();
+        // the same window is used for the preview and the real cover, so the
+        // alpha has to follow the preview switch.
+        if (g_overlayWnd) RenderOverlay();
     } else {
         DestroyOverlayWindow();
     }
@@ -323,7 +355,7 @@ LRESULT CALLBACK ShotMouseProc(int code, WPARAM wp, LPARAM lp) {
 }
 
 // called from the keyboard hook, before Windows handles PrintScreen / Win+Shift+S,
-// so the cover is already on screen when the capture happens.
+// so the cover is already in place when the capture happens.
 void ShowScreenshotCover() {
     if (!g_hWnd || !IsCoverArmed()) return;
     g_screenshotCover = true;
@@ -410,64 +442,4 @@ void ApplyHotkey() {
         else
             LogF(LogLevel::Error, L"Failed to register hotkey Ctrl+Shift+S (error %lu)", GetLastError());
     }
-}
-
-void ApplyAlwaysOnTop(HWND h) {
-    BOOL ok = SetWindowPos(h, g_settings.alwaysOnTop ? HWND_TOPMOST : HWND_NOTOPMOST,
-                           0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-    if (!ok) LogF(LogLevel::Warn, L"Window: always on top could not be applied (error %lu)", GetLastError());
-}
-
-void RunProtectionTest(HWND h) {
-    RECT r; GetWindowRect(h, &r);
-    int w = r.right - r.left, hh = r.bottom - r.top;
-    if (w <= 0 || hh <= 0) { g_testState = TestState::Fail; g_testResult = L"Measurement error."; return; }
-
-    HDC screen = GetDC(nullptr);
-    HDC mem = CreateCompatibleDC(screen);
-    HBITMAP bmp = CreateCompatibleBitmap(screen, w, hh);
-    HGDIOBJ old = SelectObject(mem, bmp);
-    BitBlt(mem, 0, 0, w, hh, screen, r.left, r.top, SRCCOPY);
-
-    const COLORREF expected = RGB(24, 24, 36);
-    int matches = 0, total = 0;
-    // sample the sidebar in design coordinates.
-    int x0 = (int)(30.0  * w  / WIN_W), x1 = (int)(190.0 * w / WIN_W);
-    int y0 = (int)(400.0 * hh / WIN_H), y1 = (int)(490.0 * hh / WIN_H);
-    int step = (std::max)(6, w / 54);
-    for (int yy = y0; yy < (std::min)(y1, hh); yy += step) {
-        for (int xx = x0; xx < (std::min)(x1, w); xx += step) {
-            if (GetPixel(mem, xx, yy) == expected) matches++;
-            total++;
-        }
-    }
-    SelectObject(mem, old);
-    DeleteObject(bmp);
-    DeleteDC(mem);
-    ReleaseDC(nullptr, screen);
-
-    if (total == 0) { g_testState = TestState::Fail; g_testResult = L"Cannot sample pixels."; return; }
-
-    int pct = matches * 100 / total;
-    wchar_t buf[128];
-
-    if (g_settings.hideOnCapture) {
-        if (pct < 30) {
-            g_testState = TestState::Pass;
-            swprintf_s(buf, L"✓ App window is hidden (%d%% pixel match, expected 0%%)", pct);
-        } else {
-            g_testState = TestState::Fail;
-            swprintf_s(buf, L"✗ App window is visible although it should be hidden (%d%% match)", pct);
-        }
-    } else {
-        if (pct > 70) {
-            g_testState = TestState::Pass;
-            swprintf_s(buf, L"✓ App window is visible in the capture (%d%% pixel match)", pct);
-        } else {
-            g_testState = TestState::Fail;
-            swprintf_s(buf, L"✗ App window is not visible although it should be (%d%% match)", pct);
-        }
-    }
-    g_testResult = buf;
-    LogF(g_testState == TestState::Pass ? LogLevel::Ok : LogLevel::Error, L"Protection test: %s", buf);
 }
