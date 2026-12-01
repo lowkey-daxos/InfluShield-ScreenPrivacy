@@ -3,13 +3,65 @@
 Screen capture protection for Windows 10/11. C++17, Win32, GDI+,
 `WDA_EXCLUDEFROMCAPTURE` and `WDA_MONITOR`.
 
-InfluShield ships as **four executables**: two interfaces (GUI and no-GUI) times
-two runtime flavours (static and dynamic). Pick the interface you want and the
-runtime that fits your machine.
+InfluShield ships as four executables: two interfaces (GUI and no-GUI) times two
+runtime flavours (static and dynamic). Pick the interface you want and the runtime
+that fits your machine.
 
 ![InfluShield](docs/dashboard.png)
 
-## GUI or no-GUI, static or dynamic
+## What it does
+
+- **Keeps the app window out of captures.** Uses
+  `SetWindowDisplayAffinity(..., WDA_EXCLUDEFROMCAPTURE)`, so screenshots and
+  recordings see whatever is behind the window instead of the window itself.
+- **Watches for capture tools.** Every 150 ms it checks the running processes
+  against 49 known recorders, screen sharers and screenshot tools: OBS,
+  Streamlabs, XSplit, Bandicam, Fraps, Camtasia, Action!, Filmora, TeamViewer,
+  AnyDesk, Veyon, RustDesk, Snipping Tool, ShareX, Greenshot, Snagit and more.
+- **Blacks out captures while a recorder is up.** A full-screen `WDA_MONITOR`
+  window turns recordings and screenshots black while your own monitor keeps
+  showing the normal desktop. Screenshot hotkeys (`PrintScreen`, `Win+Shift+S`)
+  raise the same cover before the capture is taken.
+- **Replaces the cursor.** A copy that capture can't see, so the pointer doesn't
+  leak into the recording either.
+- **Global hotkey.** `Ctrl+Shift+S` toggles protection once enabled in Settings.
+- **Portable.** No installer, no account, no cloud. Settings live in a small
+  `InfluShield.ini`; the log is only written when you ask for it.
+
+## Requirements
+
+Windows 10 **2004 (build 19041)** or newer, or Windows 11 – the first release with
+`WDA_EXCLUDEFROMCAPTURE`. On older builds the app falls back to `WDA_MONITOR`
+(black box) for window hiding. The full-screen cover itself uses `WDA_MONITOR`,
+which is available on Windows 7 and newer.
+
+## How it works
+
+`SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE)` tells Windows to leave the
+window out of capture, which covers `PrintWindow`, the Graphics Capture API, Desktop
+Duplication and most capture apps people actually use. It is applied whenever "Hide app
+window in capture" is on, whatever the switches say: the window is simply missing from
+the capture and whatever is behind it shows through.
+
+A timer scans the process list, and when one of the watched executables shows up the
+app switches to *recording* and raises a topmost, click-through, layered window across
+the virtual screen. That window is a normal desktop window on your monitor (layered
+almost fully transparent, so you see no change) and
+`SetWindowDisplayAffinity(..., WDA_MONITOR)` makes every capture see it as a solid
+black rectangle. The screenshot hotkeys are caught by a low-level keyboard hook and
+raise the same cover before Windows takes the shot.
+
+## Screenshots
+
+| Detection | Overlay |
+| --- | --- |
+| ![Detection](docs/detection.png) | ![Overlay](docs/overlay.png) |
+
+| Settings |
+| --- |
+| ![Settings](docs/settings.png) |
+
+## Which build should I download?
 
 | | **GUI**<br>`InfluShield.exe` | **No-GUI**<br>`InfluShield-NoGUI.exe` |
 | --- | --- | --- |
@@ -38,32 +90,6 @@ dynamic\InfluShield-NoGUI.exe       no-GUI + dynamic runtime
 `dynamic\` only when you know the VC++ runtime is installed or you want to ship it
 yourself. All four read the same `InfluShield.ini`, so you can configure the app
 in the GUI build and then switch to the no-GUI build. Run one at a time.
-
-## What it does
-
-- **Keeps the app window out of captures.** Uses
-  `SetWindowDisplayAffinity(..., WDA_EXCLUDEFROMCAPTURE)`, so screenshots and
-  recordings see whatever is behind the window instead of the window itself.
-- **Watches for capture tools.** Every 150 ms it checks the running processes
-  against 49 known recorders, screen sharers and screenshot tools: OBS,
-  Streamlabs, XSplit, Bandicam, Fraps, Camtasia, Action!, Filmora, TeamViewer,
-  AnyDesk, Veyon, RustDesk, Snipping Tool, ShareX, Greenshot, Snagit and more.
-- **Blacks out captures while a recorder is up.** A full-screen `WDA_MONITOR`
-  window turns recordings and screenshots black while your own monitor keeps
-  showing the normal desktop. Screenshot hotkeys (`PrintScreen`, `Win+Shift+S`)
-  raise the same cover before the capture is taken.
-- **Replaces the cursor.** A copy that capture can't see, so the pointer doesn't
-  leak into the recording either.
-- **Global hotkey.** `Ctrl+Shift+S` toggles protection once enabled in Settings.
-- **Portable.** No installer, no account, no cloud. Settings live in a small
-  `InfluShield.ini`; the log is only written when you ask for it.
-
-## Requirements
-
-Windows 10 **2004 (build 19041)** or newer, or Windows 11 – the first release with
-`WDA_EXCLUDEFROMCAPTURE`. On older builds the app falls back to `WDA_MONITOR`
-(black box) for window hiding. The full-screen cover itself uses `WDA_MONITOR`,
-which is available on Windows 7 and newer.
 
 ## Build
 
@@ -232,32 +258,6 @@ processes, so run one or the other.
 
 The no-GUI build has no app window to hide, so the full-screen capture cover is its
 whole protection.
-
-## How it works
-
-`SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE)` tells Windows to leave the
-window out of capture, which covers `PrintWindow`, the Graphics Capture API, Desktop
-Duplication and most capture apps people actually use. It is applied whenever "Hide app
-window in capture" is on, whatever the switches say: the window is simply missing from
-the capture and whatever is behind it shows through.
-
-A timer scans the process list, and when one of the watched executables shows up the
-app switches to *recording* and raises a topmost, click-through, layered window across
-the virtual screen. That window is a normal desktop window on your monitor (layered
-almost fully transparent, so you see no change) and
-`SetWindowDisplayAffinity(..., WDA_MONITOR)` makes every capture see it as a solid
-black rectangle. The screenshot hotkeys are caught by a low-level keyboard hook and
-raise the same cover before Windows takes the shot.
-
-## Screenshots
-
-| Detection | Overlay |
-| --- | --- |
-| ![Detection](docs/detection.png) | ![Overlay](docs/overlay.png) |
-
-| Settings |
-| --- |
-| ![Settings](docs/settings.png) |
 
 ## Privacy
 
