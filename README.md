@@ -111,3 +111,10 @@ are handled privately; see [SECURITY.md](SECURITY.md).
 MIT, see [LICENSE](LICENSE). Third-party components are listed in
 [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt). Made by
 [lowkey-daxos](https://github.com/lowkey-daxos).
+
+## Trademarks
+
+Product and process names (OBS, TeamViewer, AnyDesk and the rest) are listed only
+so the app can recognise them. The mention is not promotion, endorsement or use of
+those products. All trademarks are the property of their respective owners, and
+InfluShield is not affiliated with, endorsed by, or sponsored by any of them.
