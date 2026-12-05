@@ -1,6 +1,6 @@
 name: release
 
-# Push a tag like v4.1.0 and this builds both executables and publishes the zip
+# Push a tag like v4.1.1 and this builds both executables and publishes the zip
 # that belongs with a release: InfluShield.exe, InfluShield-NoGUI.exe, license,
 # readme, notices and checksums for both.
 on:

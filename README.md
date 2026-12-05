@@ -26,7 +26,7 @@ recorder is running. One portable folder, no installer and no network code.
 
 ## Download
 
-Grab `InfluShield-4.1.0-win64.zip` from the [latest release](https://github.com/lowkey-daxos/InfluShield-ScreenPrivacy/releases/latest)
+Grab `InfluShield-4.1.1-win64.zip` from the [latest release](https://github.com/lowkey-daxos/InfluShield-ScreenPrivacy/releases/latest)
 and unzip it anywhere. The exes are unsigned, so SmartScreen may ask first:
 **More info → Run anyway**.
 
@@ -62,7 +62,7 @@ MinGW-w64. Run **`build.bat`**; it uses `cl` when available, otherwise `g++`.
 | `build.bat` | `out\static\` – GUI + no-GUI, static runtime |
 | `build.bat dynamic` | `out\dynamic\` – GUI + no-GUI, dynamic runtime |
 | `build.bat all` | all four executables |
-| `build.bat release` | all four, plus `dist\InfluShield-4.1.0-win64.zip` |
+| `build.bat release` | all four, plus `dist\InfluShield-4.1.1-win64.zip` |
 | `build.bat clean` | removes `out\` and `dist\` |
 
 Optional CMake build:
@@ -72,7 +72,7 @@ cmake -S . -B out\cmake
 cmake --build out\cmake --config Release
 ```
 
-Push a tag like `v4.1.0` and CI builds all four, packs the zip and publishes it
+Push a tag like `v4.1.1` and CI builds all four, packs the zip and publishes it
 with the license, readme, notices and `SHA256SUMS.txt`.
 
 ## Files

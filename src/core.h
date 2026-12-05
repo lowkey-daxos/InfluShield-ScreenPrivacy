@@ -34,7 +34,7 @@
 // the main window belongs in src/gui/ui.h instead.
 
 inline constexpr const wchar_t* kAppName    = L"InfluShield";
-inline constexpr const wchar_t* kAppVersion = L"4.1";
+inline constexpr const wchar_t* kAppVersion = L"4.1.1";
 
 using namespace Gdiplus;
 #pragma comment(lib, "gdiplus.lib")

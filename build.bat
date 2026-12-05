@@ -24,7 +24,7 @@ rem   build.bat release         all four exes, then dist\InfluShield-<ver>-win64
 rem   build.bat clean           remove out\ and dist\
 
 rem Keep in sync with kAppVersion in src\core.h and the two .rc files.
-set "VER=4.1.0"
+set "VER=4.1.1"
 
 if /I "%~1"=="clean" (
     if exist "out" rmdir /s /q "out"
