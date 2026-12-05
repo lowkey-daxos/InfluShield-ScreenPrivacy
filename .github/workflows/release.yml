@@ -17,6 +17,23 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Check version matches the tag
+        shell: pwsh
+        run: |
+          $v = "${{ github.ref_name }}".TrimStart('v')
+          $parts = $v.Split('.')
+          while ($parts.Count -lt 4) { $parts += '0' }
+          $fileVer = $parts -join ','
+          foreach ($rc in @('src/res/InfluShield.rc', 'src/res/InfluShieldNoGui.rc')) {
+            if ((Get-Content $rc -Raw) -notmatch "FILEVERSION\s+$([regex]::Escape($fileVer))") {
+              throw "$rc FILEVERSION does not match tag $v (expected $fileVer)"
+            }
+          }
+          $html = Get-Content docs/index.html -Raw
+          if ($html -notmatch [regex]::Escape("v$v")) {
+            throw "docs/index.html does not mention v$v"
+          }
+
       - name: Build
         shell: cmd
         run: build.bat all

@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>InfluShield — screen capture protection for Windows</title>
+  <meta name="description" content="Keeps the app window and cursor out of screenshots and recordings, and blacks out the capture while a known recorder is running. Portable, no installer.">
+  <meta name="theme-color" content="#111214">
+  <meta name="author" content="lowkey-daxos">
+  <link rel="canonical" href="https://lowkey-daxos.github.io/InfluShield-ScreenPrivacy/">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' data:; base-uri 'none'">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23111214'/%3E%3Cpath d='M16 5 6.5 8.5v7c0 5.2 4 9.2 9.5 11.5 5.5-2.3 9.5-6.3 9.5-11.5v-7L16 5Z' fill='none' stroke='%234cc9e0' stroke-width='2'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css?v=1">
+</head>
+<body>
+  <header>
+    <div class="wrap header-inner">
+      <a class="brand" href="./">influshield <span>v4.1.0</span></a>
+      <nav aria-label="Main">
+        <a href="#features">features</a>
+        <a href="#download">download</a>
+        <a href="#screenshots">screenshots</a>
+        <a href="#build">build</a>
+        <a href="https://github.com/lowkey-daxos/InfluShield-ScreenPrivacy">github</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="hero">
+      <p class="eyebrow">windows 10 / 11</p>
+      <h1>keep your window<br>out of the capture.</h1>
+      <p class="lead">
+        InfluShield leaves the app window and the cursor out of screenshots and
+        recordings, and blacks out the whole capture while a known recorder is running.
+        one portable folder, no installer and no account.
+      </p>
+      <div class="actions">
+        <a class="button" href="https://github.com/lowkey-daxos/InfluShield-ScreenPrivacy/releases/latest">download v4.1.0</a>
+        <a class="button quiet" href="https://github.com/lowkey-daxos/InfluShield-ScreenPrivacy">open on github</a>
+      </div>
+      <p class="fine">free · mit licence · no account, no telemetry, no network code</p>
+    </section>
+
+    <figure class="shot">
+      <img src="dashboard.png" alt="InfluShield dashboard with protection status and recent events" width="660" height="406">
+      <figcaption>the dashboard. green means armed, red means a recorder is covered.</figcaption>
+    </figure>
+
+    <section id="features">
+      <h2>what it does</h2>
+      <div class="grid">
+        <div>
+          <h3>hidden from capture</h3>
+          <p><code>WDA_EXCLUDEFROMCAPTURE</code> keeps the window out of screenshots and recordings, so the capture shows what is behind it.</p>
+        </div>
+        <div>
+          <h3>recorder detection</h3>
+          <p>every 150 ms it checks the process list against 49 known recorders, screen sharers and screenshot tools.</p>
+        </div>
+        <div>
+          <h3>blackout cover</h3>
+          <p>while a recorder is up, the capture turns black while your own monitor stays normal. screenshot hotkeys raise the cover first.</p>
+        </div>
+        <div>
+          <h3>hidden cursor</h3>
+          <p>the pointer is drawn from a copy that captures cannot see, so it does not leak into the recording either.</p>
+        </div>
+        <div>
+          <h3>global hotkey</h3>
+          <p><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> toggles protection when enabled in the settings.</p>
+        </div>
+        <div>
+          <h3>portable</h3>
+          <p>no installer, no driver, no cloud. settings live in <code>InfluShield.ini</code> and the log is only written when you ask for it.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="download">
+      <h2>download</h2>
+      <ol class="steps">
+        <li>
+          <div>
+            <strong>get the zip.</strong>
+            download <code>InfluShield-4.1.0-win64.zip</code> from
+            <a href="https://github.com/lowkey-daxos/InfluShield-ScreenPrivacy/releases/latest">releases</a>.
+          </div>
+        </li>
+        <li>
+          <div>
+            <strong>unzip it anywhere.</strong>
+            desktop, downloads or a usb stick. there is no setup.
+          </div>
+        </li>
+        <li>
+          <div>
+            <strong>run the static gui.</strong>
+            double-click <code>static\InfluShield.exe</code>. windows may show smartscreen
+            because the exe is unsigned: <em>more info → run anyway</em>.
+          </div>
+        </li>
+        <li>
+          <div>
+            <strong>leave protection on.</strong>
+            the app starts protected. the optional hotkey and detection speed are in the settings tab.
+          </div>
+        </li>
+      </ol>
+
+      <h3 class="sub">which file</h3>
+      <div class="grid">
+        <div>
+          <h3>gui · static</h3>
+          <p><code>static\InfluShield.exe</code> — full window with dashboard, detection, log and settings. everything included. <strong>start here.</strong></p>
+        </div>
+        <div>
+          <h3>no-gui · static</h3>
+          <p><code>static\InfluShield-NoGUI.exe</code> — tray icon only and the same protection. nothing on screen but the tray.</p>
+        </div>
+        <div>
+          <h3>gui · dynamic</h3>
+          <p><code>dynamic\InfluShield.exe</code> — smaller exe, needs the <a href="https://aka.ms/vs/17/release/vc_redist.x64.exe">VC++ 2015–2022 x64 runtime</a>.</p>
+        </div>
+        <div>
+          <h3>no-gui · dynamic</h3>
+          <p><code>dynamic\InfluShield-NoGUI.exe</code> — tray only and smaller, with the same runtime requirement.</p>
+        </div>
+      </div>
+      <p class="fine">run one at a time. all four read the same <code>InfluShield.ini</code>, so settings carry over from the gui build.</p>
+    </section>
+
+    <section id="screenshots">
+      <h2>screenshots</h2>
+      <div class="shots">
+        <figure>
+          <img src="detection.png" alt="InfluShield detection tab with running apps and the watch list" width="1080" height="665">
+          <figcaption>detection. running apps and the watch list.</figcaption>
+        </figure>
+        <figure>
+          <img src="overlay.png" alt="InfluShield overlay tab showing the black capture cover settings" width="1080" height="665">
+          <figcaption>overlay. the cover stays black for now.</figcaption>
+        </figure>
+        <figure>
+          <img src="settings.png" alt="InfluShield settings tab with protection switches" width="1080" height="665">
+          <figcaption>settings. protection, detection speed and the hotkey.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section id="build">
+      <h2>build from source</h2>
+      <p>
+        windows 10/11 with visual studio 2022+ (<em>desktop development with c++</em>) or
+        mingw-w64. <code>build.bat</code> picks the compiler automatically and writes to
+        <code>out\</code>.
+      </p>
+      <pre><code>git clone https://github.com/lowkey-daxos/InfluShield-ScreenPrivacy.git
+cd InfluShield-ScreenPrivacy
+build.bat</code></pre>
+      <p>
+        the result is <code>out\static\InfluShield.exe</code> and
+        <code>InfluShield-NoGUI.exe</code>. <code>build.bat all</code> adds the dynamic
+        pair; <code>build.bat release</code> also makes the release zip. optional cmake build:
+      </p>
+      <pre><code>cmake -S . -B out\cmake
+cmake --build out\cmake --config Release</code></pre>
+    </section>
+
+    <section id="legal" class="note">
+      <h2>before you use it</h2>
+      <p>
+        <strong>not for evading monitoring.</strong> do not use it to get around workplace
+        or school monitoring, exam proctoring, or any capture you are not allowed to hide
+        from. you are responsible for your employer's or school's policies and local law.
+      </p>
+      <p>
+        software cannot beat hardware. a capture card, a camera pointed at the monitor or a
+        tool with kernel-level access can still see the screen. something that is not on the
+        watch list and does not use the screenshot hotkeys will not trigger the cover.
+      </p>
+      <p class="fine">provided as is, without warranty. not affiliated with microsoft or any other third party.</p>
+    </section>
+  </main>
+
+  <footer class="wrap">
+    <p>influshield · <a href="https://github.com/lowkey-daxos/InfluShield-ScreenPrivacy/blob/main/LICENSE">mit licence</a> · made by <a href="https://github.com/lowkey-daxos">lowkey-daxos</a></p>
+    <p>no cookies, no analytics, no external fonts. <a href="https://github.com/lowkey-daxos/InfluShield-ScreenPrivacy">source</a></p>
+  </footer>
+</body>
+</html>
